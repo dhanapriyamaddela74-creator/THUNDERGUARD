@@ -1,0 +1,1329 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>THUNDERGUARD - Lightning Early Warning System</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+*{box-sizing:border-box}
+
+body{
+    margin:0;
+    padding:20px;
+    background:#081426;
+    color:white;
+    font-family:Arial,sans-serif;
+}
+
+.container{max-width:1100px;margin:auto}
+
+.header,.section{
+    background:#142b45;
+    border:1px solid #245171;
+    border-radius:15px;
+    padding:25px;
+    margin-bottom:22px;
+}
+
+.header{text-align:center}
+
+h1,h2{color:#55d6ff}
+
+.subtitle,.status{color:#55d6ff}
+
+button{
+    background:#55d6ff;
+    color:#081426;
+    border:0;
+    padding:13px 22px;
+    border-radius:8px;
+    font-weight:bold;
+    cursor:pointer;
+    margin:7px;
+}
+
+button:disabled{opacity:.5;cursor:not-allowed}
+
+.weather-grid{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:14px;
+    margin-top:20px;
+}
+
+.weather-card{
+    background:#0b1d32;
+    padding:20px;
+    border-radius:12px;
+    text-align:center;
+    border:1px solid #1c3c59;
+}
+
+.weather-card h3{color:#b5cce0;font-size:15px}
+
+.value{
+    font-size:25px;
+    color:#55d6ff;
+    font-weight:bold;
+}
+
+.weather-card p{font-size:12px;color:#b5cce0}
+
+.details,.safety,.risk-box{
+    background:#0b1d32;
+    padding:20px;
+    border-radius:10px;
+    margin-top:18px;
+    line-height:1.7;
+}
+
+.hidden{display:none}
+
+#weatherMap{
+    height:400px;
+    width:100%;
+    border-radius:12px;
+    margin-top:20px;
+    z-index:1;
+}
+
+.map-info{color:#55d6ff}
+
+.risk-box{text-align:center}
+
+.risk-level{font-size:35px;font-weight:bold;margin:12px}
+
+.risk-score{
+    font-size:40px;
+    color:#55d6ff;
+    font-weight:bold;
+}
+
+.low{color:#39d98a}
+.moderate{color:#ffca58}
+.high{color:#ff914d}
+.severe{color:#ff5252}
+
+.alert-box{
+    padding:20px;
+    border-radius:12px;
+    margin-top:15px;
+    border:2px solid #536b83;
+    background:#0b1d32;
+}
+
+.alert-low{border-color:#39d98a}
+.alert-moderate{border-color:#ffca58}
+.alert-high{border-color:#ff914d}
+.alert-severe{
+    border-color:#ff5252;
+    background:#321521;
+}
+
+.notice{
+    color:#ffca58;
+    font-size:13px;
+    line-height:1.7;
+}
+
+.monitor-status{
+    padding:15px;
+    background:#0b1d32;
+    border-radius:10px;
+    border:1px solid #245171;
+    line-height:1.8;
+}
+
+.footer{
+    text-align:center;
+    color:#91a8bd;
+    margin:30px;
+}
+
+@media(max-width:650px){
+    .weather-grid{grid-template-columns:repeat(2,1fr)}
+    h1{font-size:28px}
+    #weatherMap{height:320px}
+    button{width:100%;margin:7px 0}
+}
+
+@media(max-width:380px){
+    .weather-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<!-- HEADER -->
+
+<div class="header">
+
+<h1>⚡ THUNDERGUARD</h1>
+
+<h2>Lightning Early Warning System</h2>
+
+<p class="subtitle">
+Location-Based Weather and Lightning Risk Monitoring
+</p>
+
+<p id="backendStatus" class="status">
+Checking backend...
+</p>
+
+<button onclick="checkStatus()">Check System</button>
+
+</div>
+
+
+<!-- LOCATION -->
+
+<div class="section">
+
+<h2>📍 User Location Detection</h2>
+
+<p>Detect your current location.</p>
+
+<button id="locationBtn" onclick="detectLocation()">
+Detect My Location
+</button>
+
+<p id="locationMessage" class="status">
+Location not detected yet.
+</p>
+
+<div id="locationDetails" class="details hidden">
+
+<p>Latitude: <span id="latitude">-</span></p>
+
+<p>Longitude: <span id="longitude">-</span></p>
+
+<p>GPS Accuracy: <span id="accuracy">-</span></p>
+
+</div>
+
+</div>
+
+
+<!-- MAP -->
+
+<div class="section">
+
+<h2>🗺️ Interactive Location Map</h2>
+
+<p id="mapStatus" class="status">
+Waiting for location...
+</p>
+
+<div id="weatherMap"></div>
+
+<p id="mapCoordinates" class="map-info">
+Coordinates will appear here.
+</p>
+
+</div>
+
+
+<!-- WEATHER -->
+
+<div class="section">
+
+<h2>🌦️ Live Weather Monitoring</h2>
+
+<p id="weatherStatus" class="status">
+Detect your location to load weather.
+</p>
+
+<button id="weatherBtn" onclick="loadWeather()" disabled>
+Refresh Weather
+</button>
+
+<div id="weatherDashboard" class="hidden">
+
+<div class="weather-grid">
+
+<div class="weather-card">
+<h3>🌡️ Temperature</h3>
+<div class="value" id="temperature">--</div>
+<p>Current temperature</p>
+</div>
+
+<div class="weather-card">
+<h3>🌡️ Feels Like</h3>
+<div class="value" id="feelsLike">--</div>
+<p>Apparent temperature</p>
+</div>
+
+<div class="weather-card">
+<h3>💧 Humidity</h3>
+<div class="value" id="humidity">--</div>
+<p>Relative humidity</p>
+</div>
+
+<div class="weather-card">
+<h3>💨 Wind Speed</h3>
+<div class="value" id="wind">--</div>
+<p>Current wind speed</p>
+</div>
+
+<div class="weather-card">
+<h3>🌧️ Rainfall</h3>
+<div class="value" id="rainfall">--</div>
+<p>Current precipitation</p>
+</div>
+
+<div class="weather-card">
+<h3>☁️ Cloud Cover</h3>
+<div class="value" id="clouds">--</div>
+<p>Cloud coverage</p>
+</div>
+
+<div class="weather-card">
+<h3>⚡ CAPE</h3>
+<div class="value" id="cape">--</div>
+<p>Atmospheric instability</p>
+</div>
+
+<div class="weather-card">
+<h3>🌧️ Rain Probability</h3>
+<div class="value" id="rainProbability">--</div>
+<p>Forecast probability</p>
+</div>
+
+<div class="weather-card">
+<h3>🌤️ Weather Code</h3>
+<div class="value" id="weatherCode">--</div>
+<p>Weather condition code</p>
+</div>
+
+</div>
+
+<div class="details">
+
+<p>
+Weather observation time:
+<span id="weatherTime">--</span>
+</p>
+
+<p>Data source: Open-Meteo</p>
+
+<p>
+Last updated:
+<span id="updatedTime">--</span>
+</p>
+
+</div>
+
+</div>
+
+</div>
+
+
+<!-- AUTOMATIC MONITORING -->
+
+<div class="section">
+
+<h2>🔄 Automatic Weather Monitoring</h2>
+
+<div class="monitor-status">
+
+<p>
+Monitoring Status:
+<strong id="monitorStatus">Waiting for location</strong>
+</p>
+
+<p>
+Refresh Interval:
+<strong>Every 5 Minutes</strong>
+</p>
+
+<p>
+Next Refresh:
+<strong id="nextRefresh">Waiting...</strong>
+</p>
+
+<p>
+Last Automatic Check:
+<strong id="lastAutoRefresh">Not started</strong>
+</p>
+
+</div>
+
+<button id="monitorBtn" onclick="toggleMonitoring()" disabled>
+Pause Automatic Monitoring
+</button>
+
+<p class="notice">
+Automatic monitoring requires the website to remain open.
+Browser background suspension may delay refreshes.
+</p>
+
+</div>
+
+
+<!-- RISK -->
+
+<div class="section">
+
+<h2>⚡ Lightning Risk Assessment</h2>
+
+<p id="riskStatus" class="status">
+Waiting for weather analysis...
+</p>
+
+<div id="riskDashboard" class="hidden">
+
+<div class="risk-box">
+
+<h3>Current Estimated Risk Level</h3>
+
+<div id="riskLevel" class="risk-level">--</div>
+
+<p>Risk Assessment Score</p>
+
+<div id="riskScore" class="risk-score">
+-- / 100
+</div>
+
+</div>
+
+<div class="safety">
+
+<h3>🛡️ Safety Recommendations</h3>
+
+<p id="riskAdvice">
+Waiting for analysis...
+</p>
+
+</div>
+
+</div>
+
+<p class="notice">
+This is an experimental rule-based weather risk estimate,
+not confirmed lightning detection or an official warning system.
+Follow official weather and emergency alerts.
+</p>
+
+</div>
+
+
+<!-- NOTIFICATIONS -->
+
+<div class="section">
+
+<h2>🔔 Lightning Warning Notifications</h2>
+
+<p id="notificationStatus" class="status">
+Notification system is ready.
+</p>
+
+<button onclick="enableNotifications()">
+Enable Browser Notifications
+</button>
+
+<div id="alertBox" class="alert-box">
+
+<h3 id="alertTitle">
+⚡ Waiting for Weather Analysis
+</h3>
+
+<p id="alertMessage">
+Weather conditions will be evaluated after location detection.
+</p>
+
+<p id="alertTime">No alert generated yet.</p>
+
+</div>
+
+</div>
+
+
+<!-- SAFETY -->
+
+<div class="section">
+
+<h2>🛡️ Lightning Safety Guidelines</h2>
+
+<ul>
+
+<li>Move indoors when thunderstorms approach.</li>
+
+<li>Avoid open fields and hilltops during thunderstorms.</li>
+
+<li>Stay away from isolated trees and metal objects.</li>
+
+<li>Avoid wired electrical appliances during thunderstorms.</li>
+
+<li>
+Wait at least 30 minutes after the last thunder
+before returning outdoors.
+</li>
+
+</ul>
+
+</div>
+
+
+<div class="footer">
+
+THUNDERGUARD | Lightning Early Warning System
+
+<p>Smart Monitoring | Weather Analysis | Risk Assessment</p>
+
+</div>
+
+</div>
+
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// =====================================
+// GLOBAL VARIABLES
+// =====================================
+
+let userLatitude = null;
+let userLongitude = null;
+
+let thunderMap = null;
+let userMarker = null;
+
+let autoRefreshTimer = null;
+let nextRefreshTimer = null;
+
+let monitoringActive = false;
+let refreshInProgress = false;
+
+let nextRefreshAt = null;
+
+let lastNotifiedLevel = null;
+
+const AUTO_REFRESH_INTERVAL = 5 * 60 * 1000;
+
+
+// =====================================
+// BACKEND HEALTH CHECK
+// =====================================
+
+async function checkStatus(){
+
+    try{
+
+        const response = await fetch("/api/health");
+
+        if(!response.ok){
+            throw new Error("Backend unavailable");
+        }
+
+        const data = await response.json();
+
+        document.getElementById("backendStatus").textContent =
+            data.project + " - Backend Connected";
+
+    }catch(error){
+
+        document.getElementById("backendStatus").textContent =
+            "Backend connection failed";
+
+    }
+
+}
+
+
+// =====================================
+// MAP
+// =====================================
+
+function showUserMap(lat,lon){
+
+    const status = document.getElementById("mapStatus");
+
+    if(typeof L === "undefined"){
+
+        status.textContent = "Map library unavailable.";
+
+        return;
+
+    }
+
+    if(!thunderMap){
+
+        thunderMap = L.map("weatherMap").setView(
+            [lat,lon],
+            13
+        );
+
+        L.tileLayer(
+            "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+            {
+                attribution: "&copy; OpenStreetMap contributors",
+                maxZoom: 19
+            }
+        ).addTo(thunderMap);
+
+    }else{
+
+        thunderMap.setView([lat,lon],13);
+
+    }
+
+    if(userMarker){
+
+        thunderMap.removeLayer(userMarker);
+
+    }
+
+    userMarker = L.marker([lat,lon])
+        .addTo(thunderMap)
+        .bindPopup("Your Current Location")
+        .openPopup();
+
+    document.getElementById("mapCoordinates").textContent =
+        "Latitude: " + lat.toFixed(6) +
+        " | Longitude: " + lon.toFixed(6);
+
+    status.textContent =
+        "Your location is displayed successfully!";
+
+    setTimeout(function(){
+
+        thunderMap.invalidateSize();
+
+    },300);
+
+}
+
+
+// =====================================
+// GPS LOCATION DETECTION
+// =====================================
+
+function detectLocation(){
+
+    const message =
+        document.getElementById("locationMessage");
+
+    const button =
+        document.getElementById("locationBtn");
+
+    if(!navigator.geolocation){
+
+        message.textContent =
+            "Location is not supported.";
+
+        return;
+
+    }
+
+    button.disabled = true;
+
+    message.textContent =
+        "Detecting location...";
+
+    navigator.geolocation.getCurrentPosition(
+
+        async function(position){
+
+            userLatitude = position.coords.latitude;
+
+            userLongitude = position.coords.longitude;
+
+            document.getElementById("latitude").textContent =
+                userLatitude.toFixed(6);
+
+            document.getElementById("longitude").textContent =
+                userLongitude.toFixed(6);
+
+            document.getElementById("accuracy").textContent =
+                Math.round(position.coords.accuracy) + " meters";
+
+            document.getElementById("locationDetails")
+                .classList.remove("hidden");
+
+            message.textContent =
+                "Location detected successfully!";
+
+            showUserMap(userLatitude,userLongitude);
+
+            try{
+
+                const response = await fetch("/api/location",{
+
+                    method:"POST",
+
+                    headers:{
+                        "Content-Type":"application/json"
+                    },
+
+                    body:JSON.stringify({
+
+                        latitude:userLatitude,
+
+                        longitude:userLongitude
+
+                    })
+
+                });
+
+                const data = await response.json();
+
+                if(!response.ok){
+
+                    throw new Error(
+                        data.message || "Backend error"
+                    );
+
+                }
+
+                document.getElementById("weatherBtn").disabled = false;
+
+                document.getElementById("monitorBtn").disabled = false;
+
+                // INITIAL WEATHER LOAD
+
+                const success = await loadWeather();
+
+                if(success){
+
+                    startAutomaticMonitoring();
+
+                }
+
+            }catch(error){
+
+                message.textContent =
+                    "Backend communication failed: " + error.message;
+
+            }finally{
+
+                button.disabled = false;
+
+            }
+
+        },
+
+        function(error){
+
+            const messages = {
+
+                1:"Location permission denied.",
+
+                2:"Location unavailable.",
+
+                3:"Location request timed out."
+
+            };
+
+            message.textContent =
+                messages[error.code] || "Location error.";
+
+            button.disabled = false;
+
+        },
+
+        {
+
+            enableHighAccuracy:true,
+
+            timeout:15000,
+
+            maximumAge:0
+
+        }
+
+    );
+
+}
+
+
+// =====================================
+// WEATHER API
+// =====================================
+
+async function loadWeather(){
+
+    if(
+        userLatitude === null ||
+        userLongitude === null
+    ){
+
+        document.getElementById("weatherStatus").textContent =
+            "Detect your location first.";
+
+        return false;
+
+    }
+
+    if(refreshInProgress){
+
+        return false;
+
+    }
+
+    refreshInProgress = true;
+
+    const button =
+        document.getElementById("weatherBtn");
+
+    const status =
+        document.getElementById("weatherStatus");
+
+    button.disabled = true;
+
+    status.textContent =
+        "Loading weather data...";
+
+    try{
+
+        const response = await fetch(
+            `/api/weather?latitude=${userLatitude}&longitude=${userLongitude}`
+        );
+
+        const data = await response.json();
+
+        if(
+            !response.ok ||
+            data.status !== "success"
+        ){
+
+            throw new Error(
+                data.message || "Weather unavailable"
+            );
+
+        }
+
+        const current = data.weather.current;
+
+        const hourly = data.weather.hourly;
+
+        const currentHour = current.time.slice(0,13);
+
+        let index = hourly.time.findIndex(
+            t => t.slice(0,13) === currentHour
+        );
+
+        if(index < 0){
+
+            index = 0;
+
+        }
+
+        const cape = hourly.cape[index];
+
+        const rain = hourly.precipitation_probability[index];
+
+        document.getElementById("temperature").textContent =
+            current.temperature_2m + " °C";
+
+        document.getElementById("feelsLike").textContent =
+            current.apparent_temperature + " °C";
+
+        document.getElementById("humidity").textContent =
+            current.relative_humidity_2m + " %";
+
+        document.getElementById("wind").textContent =
+            current.wind_speed_10m + " km/h";
+
+        document.getElementById("rainfall").textContent =
+            current.precipitation + " mm";
+
+        document.getElementById("clouds").textContent =
+            current.cloud_cover + " %";
+
+        document.getElementById("cape").textContent =
+            cape === null ? "N/A" : cape + " J/kg";
+
+        document.getElementById("rainProbability").textContent =
+            rain === null ? "N/A" : rain + " %";
+
+        document.getElementById("weatherCode").textContent =
+            current.weather_code;
+
+        document.getElementById("weatherTime").textContent =
+            current.time;
+
+        const updated = new Date().toLocaleString();
+
+        document.getElementById("updatedTime").textContent =
+            updated;
+
+        document.getElementById("weatherDashboard")
+            .classList.remove("hidden");
+
+        status.textContent =
+            "Live weather data loaded successfully!";
+
+        // AUTOMATIC RISK ASSESSMENT
+
+        if(
+            cape !== null &&
+            rain !== null &&
+            current.cloud_cover !== null
+        ){
+
+            const riskSuccess = await assessRisk(
+                cape,
+                rain,
+                current.cloud_cover
+            );
+
+            if(!riskSuccess){
+
+                throw new Error("Risk assessment failed");
+
+            }
+
+        }else{
+
+            throw new Error("Incomplete weather data");
+
+        }
+
+        return true;
+
+    }catch(error){
+
+        status.textContent =
+            "Weather error: " + error.message;
+
+        return false;
+
+    }finally{
+
+        refreshInProgress = false;
+
+        button.disabled = false;
+
+    }
+
+}
+
+
+// =====================================
+// LIGHTNING RISK ASSESSMENT
+// =====================================
+
+async function assessRisk(cape,rain,clouds){
+
+    try{
+
+        document.getElementById("riskStatus").textContent =
+            "Analyzing weather conditions...";
+
+        const response = await fetch("/api/risk",{
+
+            method:"POST",
+
+            headers:{
+                "Content-Type":"application/json"
+            },
+
+            body:JSON.stringify({
+
+                cape:cape,
+
+                rain_probability:rain,
+
+                cloud_cover:clouds
+
+            })
+
+        });
+
+        const data = await response.json();
+
+        if(
+            !response.ok ||
+            data.status !== "success"
+        ){
+
+            throw new Error(
+                data.message || "Risk assessment failed"
+            );
+
+        }
+
+        const level = data.risk_level;
+
+        const score = data.risk_score;
+
+        const riskElement =
+            document.getElementById("riskLevel");
+
+        riskElement.textContent =
+            level.toUpperCase();
+
+        riskElement.className =
+            "risk-level " + level.toLowerCase();
+
+        document.getElementById("riskScore").textContent =
+            score + " / 100";
+
+        const advice = {
+
+            Low:
+            "Conditions indicate a lower estimated risk. Continue monitoring official weather updates.",
+
+            Moderate:
+            "Storm-favorable conditions may develop. Stay alert and avoid exposed areas if thunder is heard.",
+
+            High:
+            "Potentially storm-favorable conditions are present. Move indoors if thunderstorms approach and follow official alerts.",
+
+            Severe:
+            "Severe storm-favorable conditions are indicated. Seek safe indoor shelter if thunderstorms are present and follow official emergency instructions."
+
+        };
+
+        document.getElementById("riskAdvice").textContent =
+            advice[level] || "Follow official weather safety guidance.";
+
+        document.getElementById("riskDashboard")
+            .classList.remove("hidden");
+
+        document.getElementById("riskStatus").textContent =
+            "Preliminary risk assessment completed successfully!";
+
+        updateAlert(level,score);
+
+        return true;
+
+    }catch(error){
+
+        document.getElementById("riskStatus").textContent =
+            "Risk assessment error: " + error.message;
+
+        return false;
+
+    }
+
+}
+
+
+// =====================================
+// BROWSER NOTIFICATIONS
+// =====================================
+
+async function enableNotifications(){
+
+    const status =
+        document.getElementById("notificationStatus");
+
+    if(!("Notification" in window)){
+
+        status.textContent =
+            "Browser notifications are not supported.";
+
+        return;
+
+    }
+
+    try{
+
+        const permission =
+            await Notification.requestPermission();
+
+        if(permission === "granted"){
+
+            status.textContent =
+                "Browser notifications enabled successfully!";
+
+        }else{
+
+            status.textContent =
+                "Notification permission was not granted.";
+
+        }
+
+    }catch(error){
+
+        status.textContent =
+            "Could not enable notifications.";
+
+    }
+
+}
+
+
+// =====================================
+// ALERT SYSTEM
+// =====================================
+
+function updateAlert(level,score){
+
+    const box = document.getElementById("alertBox");
+
+    const title = document.getElementById("alertTitle");
+
+    const message = document.getElementById("alertMessage");
+
+    const time = document.getElementById("alertTime");
+
+    const alertData = {
+
+        Low:{
+            title:"🟢 LOW RISK",
+            message:"Current estimated conditions indicate lower risk. Continue monitoring weather updates."
+        },
+
+        Moderate:{
+            title:"🟡 MODERATE WARNING",
+            message:"Potential storm-favorable conditions. Stay alert and monitor official weather information."
+        },
+
+        High:{
+            title:"🟠 HIGH RISK ALERT",
+            message:"Potentially hazardous storm conditions. Move indoors if thunderstorms approach."
+        },
+
+        Severe:{
+            title:"🔴 SEVERE RISK ALERT",
+            message:"Severe storm-favorable conditions indicated. Seek safe shelter if thunderstorms are present and follow official emergency instructions."
+        }
+
+    };
+
+    const alert = alertData[level];
+
+    if(!alert){
+
+        return;
+
+    }
+
+    box.className =
+        "alert-box alert-" + level.toLowerCase();
+
+    title.textContent = alert.title;
+
+    message.textContent = alert.message;
+
+    time.textContent =
+        "Updated: " + new Date().toLocaleString() +
+        " | Score: " + score + "/100";
+
+    // SEND NOTIFICATION WHEN RISK CATEGORY CHANGES
+
+    if(lastNotifiedLevel !== level){
+
+        if(
+            "Notification" in window &&
+            Notification.permission === "granted"
+        ){
+
+            try{
+
+                new Notification(
+                    "THUNDERGUARD - " + level.toUpperCase(),
+                    {
+                        body:alert.message,
+                        tag:"thunderguard-risk-alert"
+                    }
+                );
+
+            }catch(error){
+
+                console.log("Notification unavailable.");
+
+            }
+
+        }
+
+        lastNotifiedLevel = level;
+
+    }
+
+}
+
+
+// =====================================
+// AUTOMATIC WEATHER MONITORING
+// =====================================
+
+function startAutomaticMonitoring(){
+
+    stopAutomaticMonitoring();
+
+    monitoringActive = true;
+
+    document.getElementById("monitorStatus").textContent =
+        "ACTIVE";
+
+    document.getElementById("monitorBtn").textContent =
+        "Pause Automatic Monitoring";
+
+    // NEXT CHECK COUNTDOWN
+
+    nextRefreshAt = Date.now() + AUTO_REFRESH_INTERVAL;
+
+    nextRefreshTimer = setInterval(function(){
+
+        if(!monitoringActive || !nextRefreshAt){
+
+            return;
+
+        }
+
+        const remaining = Math.max(
+            0,
+            nextRefreshAt - Date.now()
+        );
+
+        const minutes = Math.floor(
+            remaining / 60000
+        );
+
+        const seconds = Math.floor(
+            (remaining % 60000) / 1000
+        );
+
+        document.getElementById("nextRefresh").textContent =
+            minutes + " min " + seconds + " sec";
+
+    },1000);
+
+    // REFRESH WEATHER EVERY FIVE MINUTES
+
+    autoRefreshTimer = setInterval(async function(){
+
+        if(!monitoringActive){
+
+            return;
+
+        }
+
+        if(refreshInProgress){
+
+            return;
+
+        }
+
+        nextRefreshAt = Date.now() + AUTO_REFRESH_INTERVAL;
+
+        document.getElementById("lastAutoRefresh").textContent =
+            new Date().toLocaleString();
+
+        console.log(
+            "Automatic weather refresh started."
+        );
+
+        const success = await loadWeather();
+
+        if(success){
+
+            console.log(
+                "Automatic weather and risk assessment completed."
+            );
+
+        }
+
+    },AUTO_REFRESH_INTERVAL);
+
+    console.log(
+        "Automatic monitoring started. Interval: 5 minutes."
+    );
+
+}
+
+
+function stopAutomaticMonitoring(){
+
+    if(autoRefreshTimer !== null){
+
+        clearInterval(autoRefreshTimer);
+
+        autoRefreshTimer = null;
+
+    }
+
+    if(nextRefreshTimer !== null){
+
+        clearInterval(nextRefreshTimer);
+
+        nextRefreshTimer = null;
+
+    }
+
+    monitoringActive = false;
+
+    nextRefreshAt = null;
+
+}
+
+
+// =====================================
+// PAUSE / RESUME MONITORING
+// =====================================
+
+function toggleMonitoring(){
+
+    if(monitoringActive){
+
+        stopAutomaticMonitoring();
+
+        document.getElementById("monitorStatus").textContent =
+            "PAUSED";
+
+        document.getElementById("nextRefresh").textContent =
+            "Paused";
+
+        document.getElementById("monitorBtn").textContent =
+            "Resume Automatic Monitoring";
+
+    }else{
+
+        startAutomaticMonitoring();
+
+    }
+
+}
+
+
+// =====================================
+// BROWSER TAB VISIBILITY
+// =====================================
+
+document.addEventListener(
+    "visibilitychange",
+    function(){
+
+        if(!document.hidden && monitoringActive){
+
+            const elapsed =
+                Date.now() - (nextRefreshAt - AUTO_REFRESH_INTERVAL);
+
+            if(elapsed >= AUTO_REFRESH_INTERVAL){
+
+                loadWeather();
+
+                nextRefreshAt =
+                    Date.now() + AUTO_REFRESH_INTERVAL;
+
+            }
+
+        }
+
+    }
+);
+
+
+// =====================================
+// INITIAL SYSTEM CHECK
+// =====================================
+
+checkStatus();
+
+</script>
+
+</body>
+</html>
